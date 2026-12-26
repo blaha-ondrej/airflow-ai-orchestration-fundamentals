@@ -1,0 +1,486 @@
+{
+ "domain": "T5",
+ "title": "Evaluation and human-in-the-loop",
+ "weight": 20,
+ "questions": [
+  {
+   "id": "T5-Q01",
+   "objective": "Evaluation",
+   "type": "single",
+   "q": "All tasks of an AI Dag are green. What does this tell you about the answers?",
+   "options": [
+    "They were produced in the expected form",
+    "They were compared with a reference and passed",
+    "They are as good as those of the last run",
+    "They contain no invented facts"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Task state covers execution and schema. Comparison, stable quality and factual correctness need an evaluation step.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q02",
+   "objective": "Evaluation",
+   "type": "single",
+   "q": "A reply must contain at most 500 characters and no phone number. What checks this best?",
+   "options": [
+    "A Python task",
+    "A person on the Required Actions page",
+    "A second draft by a larger model",
+    "A judge model with a detailed rubric"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Exact rules are free and reliable in code. A judge or a person is slower and can miss it, and another draft checks nothing.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q03",
+   "objective": "Evaluation",
+   "type": "single",
+   "q": "You want to know if a new system prompt is better than the current one. What do you run?",
+   "options": [
+    "Both prompts against the same golden dataset",
+    "The current prompt again with temperature 0",
+    "The new prompt with a higher `output_retries`",
+    "The new prompt in production for a single day"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Fixed inputs with expected outputs make the versions comparable. One day in production has different inputs, and the remaining options do not compare prompts.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q04",
+   "objective": "Evaluation",
+   "type": "multi",
+   "q": "Which statements about online and offline evaluation are correct? (Select 2)",
+   "options": [
+    "Offline evaluation runs without a network",
+    "Online evaluation needs no model",
+    "Offline evaluation compares versions",
+    "Online evaluation can stop a bad answer",
+    "Offline evaluation replaces human review"
+   ],
+   "answer": [
+    2,
+    3
+   ],
+   "explanation": "Online checks sit in the live run before the output is used; offline ones score a dataset separately. The terms are not about the network, either can use a judge, and people remain useful.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q05",
+   "objective": "Evaluation",
+   "type": "single",
+   "q": "Which metric suits a ticket classifier with known correct labels?",
+   "options": [
+    "Precision and recall",
+    "A judge's rating of the writing style",
+    "Average length of the model's answers",
+    "The number of tokens used per ticket"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "With one right answer per item, classic metrics apply. Style, length and token use say nothing about correct labels.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q06",
+   "objective": "LLM-as-a-judge",
+   "type": "multi",
+   "q": "What makes a good judge task? (Select 3)",
+   "options": [
+    "A rubric with described levels",
+    "The instruction to improve the draft as well",
+    "The same task as the draft, to save a call",
+    "Structured output for the verdict",
+    "The source text as part of its input"
+   ],
+   "answer": [
+    0,
+    3,
+    4
+   ],
+   "explanation": "A judge needs criteria, evidence and a verdict that code can read. Rewriting mixes two jobs, and sharing a task removes separate retries, logs and models.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q07",
+   "objective": "LLM-as-a-judge",
+   "type": "single",
+   "q": "What is the weakness of this judge?\n```python\n@task.llm(llm_conn_id=\"pydanticai_default\", output_type=bool)\ndef is_correct(reply):\n    return \"Is this reply factually correct? {{ reply }}\"\n```",
+   "options": [
+    "A judge must be written with `@task.agent`",
+    "The reply has to be passed as a system prompt",
+    "`bool` is not allowed as an output type",
+    "It has no source to compare the reply with"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Without the source it can only judge how plausible the text sounds. `bool` is valid, one call is enough, and the reply is item data for the user prompt.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q08",
+   "objective": "LLM-as-a-judge",
+   "type": "single",
+   "q": "A judge returns `decision` and `confidence`. Where is \"publish, quarantine or ask a person\" decided?",
+   "options": [
+    "In a `@task.branch` that reads both fields",
+    "In the drafting task, before the judge has run",
+    "In the judge's prompt, which then publishes the text",
+    "In the trigger rule of the publishing task"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The branch turns the verdict into a visible, testable rule. The judge should not act, the draft comes before the verdict, and trigger rules only see task states.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q09",
+   "objective": "LLM-as-a-judge",
+   "type": "single",
+   "q": "Why check a judge against human ratings from time to time?",
+   "options": [
+    "Its verdicts are not stored in XCom",
+    "Airflow requires it for each Dag version",
+    "It is a model and can be wrong too",
+    "The judge's connection expires without it"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Agreement with people shows if its scores can be trusted. It is not an Airflow rule, does not affect connections, and verdicts are stored like any result.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T5-Q10",
+   "objective": "HITL operators",
+   "type": "single",
+   "q": "Which provider package contains `ApprovalOperator` and `HITLBranchOperator`?",
+   "options": [
+    "The HTTP provider",
+    "The Common AI provider",
+    "The common SQL provider",
+    "The standard provider"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "They live in `airflow.providers.standard.operators.hitl` and work without AI. Common AI adds its own gates on LLM and agent tasks.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/operators/hitl.html"
+  },
+  {
+   "id": "T5-Q11",
+   "objective": "HITL operators",
+   "type": "single",
+   "q": "A reviewer rejects in an `ApprovalOperator` with default settings. What is the result?",
+   "options": [
+    "The operator is retried until somebody approves",
+    "The operator fails and downstream is upstream_failed",
+    "The Dag run is cleared and starts again",
+    "The operator succeeds, downstream is skipped"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Rejecting is a valid answer, so the task is green and direct downstream tasks are skipped. Failing needs `fail_on_reject=True`; repeating or clearing does not happen.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/operators/hitl.html"
+  },
+  {
+   "id": "T5-Q12",
+   "objective": "HITL operators",
+   "type": "single",
+   "q": "Nobody answers this request for four hours. What happens?\n```python\nHITLOperator(\n    task_id=\"check\",\n    subject=\"Publish?\",\n    options=[\"Yes\", \"No\"],\n    response_timeout=timedelta(hours=4),\n)\n```",
+   "options": [
+    "The task fails",
+    "The request stays open until the run ends",
+    "The first option is taken automatically",
+    "The task is skipped and downstream runs"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Without `defaults` there is nothing to choose at the timeout. With `defaults=\"No\"` that option would be taken; the order of options has no meaning.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/operators/hitl.html"
+  },
+  {
+   "id": "T5-Q13",
+   "objective": "HITL operators",
+   "type": "single",
+   "q": "An outage notice must not go out unless somebody agrees within an hour. Which settings fit an `ApprovalOperator`?",
+   "options": [
+    "`retries=1` and `retry_delay` of one hour, without defaults",
+    "`execution_timeout` of one hour and `defaults=\"Approve\"`",
+    "`defaults=\"Approve\"` and `response_timeout` of one hour",
+    "`defaults=\"Reject\"` and `response_timeout` of one hour"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Silence then counts as no and sending is skipped. A default of Approve would send it unreviewed, and retries just repeat the question.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/operators/hitl.html"
+  },
+  {
+   "id": "T5-Q14",
+   "objective": "HITL operators",
+   "type": "single",
+   "q": "A person should decide whether the run continues with a full or a partial load. Which operator fits?",
+   "options": [
+    "`HITLBranchOperator`",
+    "`ApprovalOperator`",
+    "`HITLEntryOperator`",
+    "`@task.llm_branch`"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The person chooses the path. Approval only continues or stops, an entry form collects values, and with `llm_branch` a model decides.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/operators/hitl.html"
+  },
+  {
+   "id": "T5-Q15",
+   "objective": "HITL operators",
+   "type": "single",
+   "q": "What does a task waiting for a person occupy on Airflow 3.3 or later?",
+   "options": [
+    "One triggerer slot for the entire wait",
+    "One pool slot and one worker slot",
+    "No worker slot and no triggerer",
+    "One worker slot for the entire wait"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "It is parked in `awaiting_input`. On 3.1 and 3.2 it was `deferred` and needed a triggerer, but no worker slot either.",
+   "source": "https://www.astronomer.io/docs/airflow/airflow-human-in-the-loop"
+  },
+  {
+   "id": "T5-Q16",
+   "objective": "HITL operators",
+   "type": "single",
+   "q": "On Airflow 3.1, HITL tasks stay deferred and a response timeout never fires. What do you check first?",
+   "options": [
+    "That the pool has enough free slots",
+    "That the Dag has `catchup` enabled",
+    "That the model connection is valid",
+    "That a triggerer is running"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "On 3.1 and 3.2 waiting and timeouts are handled by the triggerer. Pools and catchup do not affect it, and these operators do not use a model.",
+   "source": "https://www.astronomer.io/docs/airflow/airflow-human-in-the-loop"
+  },
+  {
+   "id": "T5-Q17",
+   "objective": "Approval gates",
+   "type": "single",
+   "q": "A reviewer should be able to correct a drafted e-mail before it is sent. What do you set on `@task.llm`?",
+   "options": [
+    "`require_approval=True, allow_modifications=True`",
+    "`approval_timeout=None, on_approval_timeout=\"approve\"`",
+    "`output_type=str, output_retries=1`",
+    "`enable_hitl_review=True, max_hitl_iterations=1`"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The first opens the gate and the second allows editing; the edited text goes downstream. `enable_hitl_review` is for agents, output retries concern validation, and timeouts alone open no gate.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/approval_gates.html"
+  },
+  {
+   "id": "T5-Q18",
+   "objective": "Approval gates",
+   "type": "single",
+   "q": "A reviewer rejects the output of `@task.llm(require_approval=True)`. What happens with default settings?",
+   "options": [
+    "The task fails",
+    "The direct downstream tasks are skipped",
+    "The task succeeds with an empty result",
+    "The model writes a new draft at once"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "`fail_on_reject` is true by default here, unlike in `ApprovalOperator`. A new draft on request is the agent review loop, and skipping needs `fail_on_reject=False`.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/approval_gates.html"
+  },
+  {
+   "id": "T5-Q19",
+   "objective": "Agent review",
+   "type": "single",
+   "q": "A reviewer wants to send feedback and get a new version several times. What do you use?",
+   "options": [
+    "`enable_hitl_review=True` on `@task.agent`",
+    "`ApprovalOperator` after the agent task",
+    "`require_approval=True` on `@task.llm`",
+    "`output_retries=5` on the agent task"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The review loop regenerates with feedback, up to `max_hitl_iterations`. The gate and the operator ask once, and output retries react to validation errors without a person.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/hitl_review.html"
+  },
+  {
+   "id": "T5-Q20",
+   "objective": "Tool approval",
+   "type": "single",
+   "q": "A support agent may look up orders freely, but a refund needs consent. Which feature fits?",
+   "options": [
+    "`ApprovalOperator` in front of the agent task",
+    "`.approval_required(...)` on the toolset",
+    "`allow_modifications=True` on the agent task",
+    "`enable_hitl_review=True` on the agent task"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "It pauses before the marked call only. The review comes after the agent has finished, approval in front blocks lookups as well, and `allow_modifications` is not an agent parameter.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/tool_approval.html"
+  },
+  {
+   "id": "T5-Q21",
+   "objective": "Tool approval",
+   "type": "single",
+   "q": "A person denies a tool call that was waiting for approval. What does the agent do?",
+   "options": [
+    "It repeats the call until it is approved",
+    "It runs the call with a read-only role",
+    "It fails together with the task immediately",
+    "It is told and continues without the call"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "The denial goes to the model as the tool's result. The task does not fail for it, the call is not forced, and roles do not change.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/tool_approval.html"
+  },
+  {
+   "id": "T5-Q22",
+   "objective": "Choosing a gate",
+   "type": "multi",
+   "q": "Which pairs of need and feature are correct? (Select 2)",
+   "options": [
+    "Ask a model to pick the next task: `HITLBranchOperator`",
+    "Collect a value from a person: `@task.llm_branch`",
+    "Approve one finished LLM text: `require_approval`",
+    "Give an agent feedback in rounds: `ApprovalOperator`",
+    "Approve one action of an agent: `.approval_required`"
+   ],
+   "answer": [
+    2,
+    4
+   ],
+   "explanation": "The first two match. Letting a model pick is `@task.llm_branch`, feedback rounds are `enable_hitl_review`, and collecting a value is `HITLEntryOperator`.",
+   "source": "https://www.astronomer.io/docs/airflow/airflow-human-in-the-loop"
+  }
+ ],
+ "flashcards": [
+  {
+   "id": "T5-F01",
+   "objective": "Evaluation",
+   "front": "Order of checks",
+   "back": "Code, then a judge, then people."
+  },
+  {
+   "id": "T5-F02",
+   "objective": "Evaluation",
+   "front": "Online vs offline evaluation",
+   "back": "Online: in the live run, can stop output. Offline: against a golden dataset, compares versions."
+  },
+  {
+   "id": "T5-F03",
+   "objective": "Evaluation",
+   "front": "Golden dataset",
+   "back": "Versioned inputs with expected outputs."
+  },
+  {
+   "id": "T5-F04",
+   "objective": "LLM-as-a-judge",
+   "front": "Why is the judge a separate task?",
+   "back": "Own retries, log, model and limits."
+  },
+  {
+   "id": "T5-F05",
+   "objective": "LLM-as-a-judge",
+   "front": "What does a judge need?",
+   "back": "A rubric, the source or a reference, and structured output."
+  },
+  {
+   "id": "T5-F06",
+   "objective": "LLM-as-a-judge",
+   "front": "Who acts on the verdict?",
+   "back": "Code: a `@task.branch`."
+  },
+  {
+   "id": "T5-F07",
+   "objective": "HITL operators",
+   "front": "Four HITL operators",
+   "back": "`HITLOperator`, `ApprovalOperator`, `HITLBranchOperator`, `HITLEntryOperator`"
+  },
+  {
+   "id": "T5-F08",
+   "objective": "HITL operators",
+   "front": "`ApprovalOperator` rejected",
+   "back": "Task succeeds, direct downstream tasks are skipped."
+  },
+  {
+   "id": "T5-F09",
+   "objective": "HITL operators",
+   "front": "Timeout with and without `defaults`",
+   "back": "With: the default is taken. Without: the task fails."
+  },
+  {
+   "id": "T5-F10",
+   "objective": "HITL operators",
+   "front": "State while waiting: 3.1/3.2 vs 3.3+",
+   "back": "`deferred` with a triggerer vs `awaiting_input` without one."
+  },
+  {
+   "id": "T5-F11",
+   "objective": "HITL operators",
+   "front": "`response_timeout` vs `execution_timeout`",
+   "back": "Waiting for a person vs running time of an attempt."
+  },
+  {
+   "id": "T5-F12",
+   "objective": "Approval gates",
+   "front": "`require_approval` rejected",
+   "back": "The LLM task fails (`fail_on_reject=True` by default)."
+  },
+  {
+   "id": "T5-F13",
+   "objective": "Approval gates",
+   "front": "Default of `on_approval_timeout`",
+   "back": "`\"fail\"`. Alternatives: `\"approve\"`, `\"reject\"`."
+  },
+  {
+   "id": "T5-F14",
+   "objective": "Agent review",
+   "front": "`enable_hitl_review`",
+   "back": "Feedback rounds with an agent, at most 5 by default."
+  },
+  {
+   "id": "T5-F15",
+   "objective": "Tool approval",
+   "front": "`.approval_required()`",
+   "back": "A person approves a single tool call before it runs. Airflow 3.3+."
+  },
+  {
+   "id": "T5-F16",
+   "objective": "Tool approval",
+   "front": "Tool call denied",
+   "back": "The agent is told and carries on."
+  }
+ ]
+}

@@ -1,0 +1,500 @@
+{
+ "domain": "T4",
+ "title": "Agents, toolsets and safety",
+ "weight": 20,
+ "questions": [
+  {
+   "id": "T4-Q01",
+   "objective": "When to use an agent",
+   "type": "single",
+   "q": "Which request justifies `@task.agent`?",
+   "options": [
+    "Translate this product description into Czech",
+    "Give this review a sentiment label",
+    "Turn this e-mail into a record with five fields",
+    "Find out why yesterday's revenue dropped"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "The investigation needs queries that depend on earlier results. The other three transform one known input and need a single call.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/agent.html"
+  },
+  {
+   "id": "T4-Q02",
+   "objective": "When to use an agent",
+   "type": "single",
+   "q": "An agent always calls the same tool once with the same arguments and then summarizes. What is the better design?",
+   "options": [
+    "The same agent with durable execution turned off",
+    "Two agents, one for the call and one for the summary",
+    "A normal task for the call, then `@task.llm`",
+    "The same agent with a longer system prompt"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Nothing is decided at runtime, so a deterministic step plus one model call is cheaper and testable. The alternatives keep the unnecessary loop.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-agent"
+  },
+  {
+   "id": "T4-Q03",
+   "objective": "When to use an agent",
+   "type": "single",
+   "q": "A Dag must call one known tool on an MCP server with known arguments. What fits?",
+   "options": [
+    "`@task.agent` with an `MCPToolset`",
+    "`@task.llm` with the tool's name in the prompt",
+    "`@task.llm_branch` with one downstream task",
+    "`MCPToolOperator`"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "It calls the tool without a model. An agent pays for a decision that is already made, and the LLM operators cannot call tools.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/mcp.html"
+  },
+  {
+   "id": "T4-Q04",
+   "objective": "Agent parameters",
+   "type": "multi",
+   "q": "Which parameters exist on `@task.agent`? (Select 3)",
+   "options": [
+    "`output_retries`",
+    "`enable_tool_logging`",
+    "`require_approval`",
+    "`usage_limits`",
+    "`toolsets`"
+   ],
+   "answer": [
+    1,
+    3,
+    4
+   ],
+   "explanation": "Agents take toolsets, logging and limits. `require_approval` and `output_retries` belong to LLM operators; an agent uses `enable_hitl_review` and `agent_params={\"retries\": n}`.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/agent.html"
+  },
+  {
+   "id": "T4-Q05",
+   "objective": "Agent parameters",
+   "type": "multi",
+   "q": "An agent keeps calling tools in circles. Which settings stop it? (Select 3)",
+   "options": [
+    "`execution_timeout`",
+    "`tool_prefix`",
+    "`request_limit` in `usage_limits`",
+    "`enable_tool_logging`",
+    "`tool_calls_limit` in `usage_limits`"
+   ],
+   "answer": [
+    0,
+    2,
+    4
+   ],
+   "explanation": "Requests, tool calls and running time can all be capped. Logging only shows the loop, and a prefix renames tools.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/agent.html"
+  },
+  {
+   "id": "T4-Q06",
+   "objective": "Agent parameters",
+   "type": "single",
+   "q": "Why does an agent with 60 tools cost more, even if it uses only two?",
+   "options": [
+    "Each toolset opens its own model connection",
+    "All tool descriptions are sent with each request",
+    "Every tool is called once when the task starts",
+    "Unused tools are billed by the MCP provider"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Names, descriptions and schemas are part of every model request. Tools are not called at start, share the agent's model, and are not billed for existing.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/agent.html"
+  },
+  {
+   "id": "T4-Q07",
+   "objective": "Tool logging",
+   "type": "single",
+   "q": "What does tool logging show at the default log level?",
+   "options": [
+    "The model's hidden reasoning for each call",
+    "Tool names, arguments and full results",
+    "A score for the quality of each call",
+    "Tool names and durations"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Names and timing are INFO; arguments need DEBUG. Reasoning and quality scores are not part of it.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/logging.html"
+  },
+  {
+   "id": "T4-Q08",
+   "objective": "Tool logging",
+   "type": "single",
+   "q": "An auditor asks which tools an agent called last night. Nothing was configured specially. Where do you look?",
+   "options": [
+    "Nowhere, tool logging is off by default",
+    "In the task log",
+    "In the connection's Extra field",
+    "In the system prompt stored with the Dag"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "`enable_tool_logging` is on by default. The prompt says what the agent may do, and the connection holds configuration, not history.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/logging.html"
+  },
+  {
+   "id": "T4-Q09",
+   "objective": "SQLToolset",
+   "type": "single",
+   "q": "What can an agent do with this toolset?\n```python\nSQLToolset(db_conn_id=\"dwh\", allowed_tables=[\"orders\"])\n```",
+   "options": [
+    "Nothing, until `allow_writes` has been set",
+    "Read and update `orders`, but not delete from it",
+    "Read all tables, with `orders` listed first",
+    "Read from `orders`, up to 50 rows per query"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "It is read-only by default with `max_rows=50`. Writes of any kind are refused, other tables are outside the list, and reading needs no extra switch.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/sql.html"
+  },
+  {
+   "id": "T4-Q10",
+   "objective": "SQLToolset",
+   "type": "single",
+   "q": "The agent sends `DROP TABLE orders` through a default `SQLToolset`. What happens?",
+   "options": [
+    "The whole Dag run is stopped at once",
+    "It is refused and the model is told why",
+    "It runs, because the agent chose it",
+    "It runs in a transaction that is rolled back"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "The validator rejects it before the database sees it and returns a correctable error to the model. No transaction is opened, and a refusal by itself does not end the run.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/sql.html"
+  },
+  {
+   "id": "T4-Q11",
+   "objective": "SQLToolset",
+   "type": "single",
+   "q": "Which measure is the real boundary for what a SQL agent can reach?",
+   "options": [
+    "The `allowed_tables` list of its `SQLToolset`, checked by a parser",
+    "The grants of the database role it connects with",
+    "The `max_rows` limit on the results of each query",
+    "A system prompt that names all of the forbidden tables"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Only the database enforces access whatever SQL arrives. `allowed_tables` is a useful application-level check, a prompt is a request, and a row limit restricts volume.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/agent_security.html"
+  },
+  {
+   "id": "T4-Q12",
+   "objective": "SQLToolset",
+   "type": "single",
+   "q": "What does omitting `allowed_tables` mean?",
+   "options": [
+    "The agent has to ask before every query",
+    "No table is available until one is listed",
+    "Only tables without personal data are available",
+    "All tables in the schema are available"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Without a list nothing is filtered. The toolset does not classify data or ask anybody by itself, and an explicitly empty list is an error.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/sql.html"
+  },
+  {
+   "id": "T4-Q13",
+   "objective": "HookToolset",
+   "type": "single",
+   "q": "What is wrong with this toolset?\n```python\nHookToolset(S3Hook(aws_conn_id=\"aws\"))\n```",
+   "options": [
+    "`allowed_methods` is missing",
+    "The bucket has to be given in the system prompt",
+    "Hooks have to be wrapped in an MCP server first",
+    "`S3Hook` cannot be used outside an operator"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Methods are never discovered automatically, so the list is required. Hooks work in tasks, a prompt is not configuration, and no MCP server is involved.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/hook.html"
+  },
+  {
+   "id": "T4-Q14",
+   "objective": "HookToolset",
+   "type": "single",
+   "q": "An agent may read files, but only from the bucket `reports`. How do you fix the bucket?",
+   "options": [
+    "\"Use only the bucket reports\" in the prompt",
+    "`max_retries=0` on the toolset",
+    "`pinned_arguments={\"bucket_name\": \"reports\"}`",
+    "`tool_prefix=\"reports\"` on the toolset"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "A pinned argument is hidden from the model and always passed. A prefix only renames tools, a prompt can be ignored, and the retry count is unrelated.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/hook.html"
+  },
+  {
+   "id": "T4-Q15",
+   "objective": "HookToolset",
+   "type": "multi",
+   "q": "Which statements about `HookToolset` are correct? (Select 2)",
+   "options": [
+    "It sends the connection's password to the model",
+    "It exposes all public methods of the hook",
+    "Tool descriptions come from method docstrings",
+    "It is read-only by default",
+    "A listed method that deletes data can be called"
+   ],
+   "answer": [
+    2,
+    4
+   ],
+   "explanation": "It uses docstrings and offers exactly what you list, dangerous or not. There is no read-only default or auto-discovery, and credentials stay in the hook.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/hook.html"
+  },
+  {
+   "id": "T4-Q16",
+   "objective": "MCPToolset",
+   "type": "single",
+   "q": "An MCP server offers 25 tools and the agent should use two. What do you do?",
+   "options": [
+    "Set `tool_calls_limit=2` for the agent",
+    "Wrap the toolset with `.filtered(...)`",
+    "Name the two tools in the system prompt",
+    "Set `max_rows=2` on the toolset"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Filtering hides the others from the model. A prompt leaves them callable, a call limit counts calls and not tools, and `max_rows` belongs to SQL.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/mcp.html"
+  },
+  {
+   "id": "T4-Q17",
+   "objective": "MCPToolset",
+   "type": "single",
+   "q": "What is MCP?",
+   "options": [
+    "A file format for storing model weights",
+    "An Airflow executor for tasks that call models",
+    "An open protocol for offering tools to models",
+    "A connection type that only works with databases"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "The Model Context Protocol connects models with tools and data. It is neither an executor nor a weight format and is not limited to databases.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/mcp.html"
+  },
+  {
+   "id": "T4-Q18",
+   "objective": "Agent Skills",
+   "type": "single",
+   "q": "What does an Agent Skill add to an agent?",
+   "options": [
+    "A larger context window for long documents",
+    "Additional database grants for the agent's role",
+    "Instructions that are loaded when needed",
+    "A second model that checks its answers"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "A skill is a bundle with a `SKILL.md`; the model first sees only name and description. Permissions, judges and window size are separate things.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/skills.html"
+  },
+  {
+   "id": "T4-Q19",
+   "objective": "Agent Skills",
+   "type": "single",
+   "q": "Skills come from a shared Git repository and include scripts. What is the main risk?",
+   "options": [
+    "Scripts make the Dag file slower to parse",
+    "Whoever can push there influences your agent",
+    "Git repositories cannot be read by a worker",
+    "Skills overwrite the `output_type` of the task"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Instructions and scripts from the repository take effect in your agent, scripts even on the worker. Workers can clone, the output type stays, and skills are loaded at runtime.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/toolsets/skills.html"
+  },
+  {
+   "id": "T4-Q20",
+   "objective": "Safety",
+   "type": "single",
+   "q": "\"Never delete customer data\" is in the system prompt and the agent's role has full rights. How do you assess this?",
+   "options": [
+    "Unsafe, a prompt is guidance and not a control",
+    "Safe, as long as the temperature is 0",
+    "Safe, the system prompt outranks the user prompt",
+    "Unsafe, but only if tool logging is disabled"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "A mistake or an injection can still lead to a delete. Prompt priority and temperature enforce nothing, and logging only records the damage.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/agent_security.html"
+  },
+  {
+   "id": "T4-Q21",
+   "objective": "Safety",
+   "type": "single",
+   "q": "An agent reads incoming web pages and also has access to salary data and an e-mail tool. What reduces the risk most?",
+   "options": [
+    "Ask the agent to ignore instructions in pages",
+    "Use a larger model with better judgement",
+    "Split it, so no agent has all three",
+    "Raise `request_limit` so it can double-check"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Untrusted input, sensitive data and a way out should not meet in one run. The other measures leave the combination in place.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/agent_security.html"
+  },
+  {
+   "id": "T4-Q22",
+   "objective": "Safety",
+   "type": "multi",
+   "q": "Which measures protect a database from an agent's mistakes? (Select 2)",
+   "options": [
+    "A higher number of retries",
+    "`enable_tool_logging=True`",
+    "`output_type` with a Pydantic model",
+    "`allow_writes=False`",
+    "A role with only `SELECT` rights"
+   ],
+   "answer": [
+    3,
+    4
+   ],
+   "explanation": "Missing rights and refused statements prevent changes. Logs record afterwards, a schema checks only the final answer, and retries repeat the attempt.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/agent_security.html"
+  },
+  {
+   "id": "T4-Q23",
+   "objective": "Safety",
+   "type": "single",
+   "q": "Does the model see the password of `db_conn_id`?",
+   "options": [
+    "Yes, it is part of the tool's description",
+    "Yes, but only when `allow_writes=True`",
+    "Only when the log level is DEBUG",
+    "No, the hook uses it on the worker"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "The toolset opens the connection; the model gets only tool schemas and results. Write mode and log level do not change that.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/agent_security.html"
+  }
+ ],
+ "flashcards": [
+  {
+   "id": "T4-F01",
+   "objective": "When to use an agent",
+   "front": "What justifies an agent?",
+   "back": "The information or the next step is only known at runtime."
+  },
+  {
+   "id": "T4-F02",
+   "objective": "When to use an agent",
+   "front": "`MCPToolOperator`",
+   "back": "Calls one known MCP tool without a model."
+  },
+  {
+   "id": "T4-F03",
+   "objective": "Agent parameters",
+   "front": "Three limits against an endless loop",
+   "back": "`request_limit`, `tool_calls_limit`, `execution_timeout`"
+  },
+  {
+   "id": "T4-F04",
+   "objective": "Agent parameters",
+   "front": "Is `agent_params` allowed on `@task.agent`?",
+   "back": "Yes, for example `{\"retries\": 2}`. On LLM operators it was removed."
+  },
+  {
+   "id": "T4-F05",
+   "objective": "Tool logging",
+   "front": "Tool logging: default and content",
+   "back": "On. Names and durations at INFO, arguments at DEBUG."
+  },
+  {
+   "id": "T4-F06",
+   "objective": "SQLToolset",
+   "front": "Tools of `SQLToolset`",
+   "back": "`list_tables`, `get_schema`, `query`, `check_query`"
+  },
+  {
+   "id": "T4-F07",
+   "objective": "SQLToolset",
+   "front": "`SQLToolset` defaults",
+   "back": "`allow_writes=False`, `max_rows=50`, all tables of the schema"
+  },
+  {
+   "id": "T4-F08",
+   "objective": "SQLToolset",
+   "front": "Is `allowed_tables` a security boundary?",
+   "back": "No, an application-level guardrail. Database grants are the boundary."
+  },
+  {
+   "id": "T4-F09",
+   "objective": "HookToolset",
+   "front": "Required parameter of `HookToolset`",
+   "back": "`allowed_methods`. Nothing is discovered automatically."
+  },
+  {
+   "id": "T4-F10",
+   "objective": "HookToolset",
+   "front": "`pinned_arguments`",
+   "back": "Fixed values hidden from the model, for example the bucket."
+  },
+  {
+   "id": "T4-F11",
+   "objective": "MCPToolset",
+   "front": "Default reach of `MCPToolset`",
+   "back": "Every tool the server offers. Narrow it with `.filtered()`."
+  },
+  {
+   "id": "T4-F12",
+   "objective": "Agent Skills",
+   "front": "Progressive disclosure",
+   "back": "The model first sees only a skill's name and description and loads the rest on demand."
+  },
+  {
+   "id": "T4-F13",
+   "objective": "Agent Skills",
+   "front": "Turn off skill scripts in 1.3.0",
+   "back": "`AgentSkillsToolset(..., exclude_tools={\"run_skill_script\"})`"
+  },
+  {
+   "id": "T4-F14",
+   "objective": "Safety",
+   "front": "System prompt as protection?",
+   "back": "No. Permissions and allow-lists protect."
+  },
+  {
+   "id": "T4-F15",
+   "objective": "Safety",
+   "front": "Dangerous combination in one agent",
+   "back": "Untrusted input + sensitive data + a tool that can send or change things."
+  }
+ ]
+}

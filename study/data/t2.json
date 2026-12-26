@@ -1,0 +1,578 @@
+{
+ "domain": "T2",
+ "title": "Designing AI-aware Dags",
+ "weight": 25,
+ "questions": [
+  {
+   "id": "T2-Q01",
+   "objective": "Task boundaries",
+   "type": "single",
+   "q": "What is wrong with this task?\n```python\n@task(retries=3)\ndef answer(ticket_id):\n    ticket = load(ticket_id)\n    reply = call_model(ticket)\n    send_email(reply)\n    update_crm(ticket_id, reply)\n```",
+   "options": [
+    "`retries` is not allowed on tasks that call a model provider",
+    "The reply is too large for XCom",
+    "If the CRM update fails, a retry sends the e-mail again",
+    "A plain `@task` cannot call a model"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "All steps share one retry, so a late failure repeats the model call and the e-mail. A plain task may call a model, retries are recommended, and nothing here is pushed to XCom.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-llm"
+  },
+  {
+   "id": "T2-Q02",
+   "objective": "Task boundaries",
+   "type": "single",
+   "q": "How should you split a Dag that loads a ticket, drafts a reply with a model and sends it?",
+   "options": [
+    "Load and draft together, send separately",
+    "Load, draft and send as three tasks",
+    "Draft and send together, load separately",
+    "One task, so that context stays in memory"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Three tasks give separate retries, logs and a visible draft. One task repeats everything on failure; loading with the draft repeats the query; sending with the draft can send twice or repeat a paid call.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-llm"
+  },
+  {
+   "id": "T2-Q03",
+   "objective": "Task boundaries",
+   "type": "single",
+   "q": "500 documents need a summary each. Which design isolates a failure to one document?",
+   "options": [
+    "One agent that reads the documents in turn",
+    "A `for` loop inside one LLM task",
+    "One prompt that contains all documents",
+    "Dynamic task mapping over the documents"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Each mapped instance has its own retries and log. A loop, a giant prompt or a single agent fails as a whole.",
+   "source": "https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/dynamic-task-mapping.html"
+  },
+  {
+   "id": "T2-Q04",
+   "objective": "XCom contracts",
+   "type": "single",
+   "q": "Downstream code needs a priority that is always one of three values. Which field definition enforces it?",
+   "options": [
+    "`priority: str`, with the values listed in the system prompt",
+    "`priority: str = Field(description=\"P0, P1 or P2\")`",
+    "`priority: Literal[\"P0\", \"P1\", \"P2\"]`",
+    "`priority: str = \"P2\"`"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "`Literal` makes any other value fail validation. A description or prompt only asks, and a default says nothing about which strings are allowed.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/structured_output.html"
+  },
+  {
+   "id": "T2-Q05",
+   "objective": "XCom contracts",
+   "type": "single",
+   "q": "What is wrong with this Dag?\n```python\n@dag(schedule=None)\ndef triage():\n    class Ticket(BaseModel):\n        summary: str\n\n    @task.llm(llm_conn_id=\"pydanticai_default\", output_type=Ticket)\n    def extract(text):\n        return \"Summarize: {{ text }}\"\n\n    @task\n    def store(t): print(t.summary)\n\n    store(extract(\"...\"))\n```",
+   "options": [
+    "`Ticket` needs a `Field` description",
+    "`output_type` accepts only built-in types",
+    "`store` must be a `@task.llm` as well",
+    "`Ticket` must be defined at module level"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "The consumer re-imports the class by its module path, which fails for a nested class. Pydantic models are supported, any task can consume the result, and descriptions are optional.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/structured_output.html"
+  },
+  {
+   "id": "T2-Q06",
+   "objective": "XCom contracts",
+   "type": "single",
+   "q": "A task has `output_type=Ticket` and `serialize_output=True`. How does the next task read the summary?",
+   "options": [
+    "`result[\"summary\"]`",
+    "`result.model_dump()[\"summary\"]`",
+    "`json.loads(result)[\"summary\"]`",
+    "`result.summary`"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The option pushes a plain dict. Attribute access and `model_dump()` need the model instance, and the dict is not a JSON string.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/structured_output.html"
+  },
+  {
+   "id": "T2-Q07",
+   "objective": "XCom contracts",
+   "type": "multi",
+   "q": "Dag B pulls a Pydantic result that Dag A's `@task.llm` pushed and fails with an `ImportError` about the allow list. Which fixes work? (Select 2)",
+   "options": [
+    "Add the class to `[core] allowed_deserialization_classes`",
+    "Raise `output_retries`",
+    "Push a dict with `serialize_output=True`",
+    "Turn on XCom pickling in Dag B only",
+    "Set `retries=3` on the pulling task"
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explanation": "Automatic registration covers the producing Dag only; other Dags need the class allowed, or a plain dict. Retries of either kind meet the same error, and pickling was removed as an XCom option.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/structured_output.html"
+  },
+  {
+   "id": "T2-Q08",
+   "objective": "XCom contracts",
+   "type": "single",
+   "q": "Why reference an argument as `{{ ticket }}` in the prompt instead of using an f-string?",
+   "options": [
+    "Braces inside the ticket would be rendered as Jinja",
+    "XCom values are only available in Jinja",
+    "The model reads Jinja better",
+    "f-strings are not supported in functions with a decorator"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The returned string is itself a template, so inserted text is rendered too. f-strings run fine, the model only sees rendered text, and the argument is available in Python as well.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/llm.html"
+  },
+  {
+   "id": "T2-Q09",
+   "objective": "Branching",
+   "type": "single",
+   "q": "The label is needed for routing **and** stored in a table later. Which design fits?",
+   "options": [
+    "`HITLBranchOperator`",
+    "`@task.llm_branch` alone",
+    "Two `@task.llm_branch` tasks in a row, one per purpose",
+    "`@task.llm` for the label, `@task.branch` to route"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Separate classification keeps the label as data and the routing rule in code. `llm_branch` returns task IDs to follow, two of them would ask twice, and a person is not needed here.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/llm_branch.html"
+  },
+  {
+   "id": "T2-Q10",
+   "objective": "Branching",
+   "type": "single",
+   "q": "After an AI-driven branch, the final task `record` is always skipped. What fixes it?\n```python\nroute(label) >> [handle_a(), handle_b()] >> record()\n```",
+   "options": [
+    "Set `retries=2` on `record`",
+    "Replace `@task.branch` with `@task.llm_branch` in the routing step",
+    "Set `trigger_rule=\"none_failed_min_one_success\"` on `record`",
+    "Set `depends_on_past=True` on `record`"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "With the default `all_success`, one skipped branch skips the join. Retries do not apply to skipped tasks, `depends_on_past` looks at earlier runs, and another branching operator skips tasks just the same.",
+   "source": "https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html"
+  },
+  {
+   "id": "T2-Q11",
+   "objective": "Branching",
+   "type": "single",
+   "q": "Where should the decision \"confidence is low, so ask a person\" live?",
+   "options": [
+    "In the system prompt of the task that writes the draft",
+    "In the retry policy",
+    "In the pool settings",
+    "In a branch task that reads a structured field"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "A rule in code is visible and testable. A prompt only asks the model to behave, retry policies react to exceptions, and pools limit concurrency.",
+   "source": "https://www.astronomer.io/docs/airflow/ai-orchestration-model-evals"
+  },
+  {
+   "id": "T2-Q12",
+   "objective": "Retries",
+   "type": "single",
+   "q": "The model returned text that does not match `output_type`. What happens first?",
+   "options": [
+    "The scheduler starts a new attempt after the retry delay",
+    "The Dag run is marked failed",
+    "The raw text is pushed to XCom",
+    "The model is asked again within the same attempt"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Validation errors go back to the model up to the output retry limit. Only when these run out does the attempt fail and Airflow's retries apply. Invalid text is not pushed.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/structured_output.html"
+  },
+  {
+   "id": "T2-Q13",
+   "objective": "Retries",
+   "type": "single",
+   "q": "Match the failure to the control: the provider answers HTTP 429 for a minute.",
+   "options": [
+    "A stricter `output_type` with `Literal` fields",
+    "Airflow `retries` with a `retry_delay`",
+    "A larger `max_tokens`",
+    "`output_retries`"
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "A rate limit passes with time, so a delayed new attempt helps. Output retries handle invalid answers, and token or schema settings do not affect the limit.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/retry_policies.html"
+  },
+  {
+   "id": "T2-Q14",
+   "objective": "Retries",
+   "type": "single",
+   "q": "An API key expired. The task has `retries=5` and a delay of 10 minutes. What is the best improvement?",
+   "options": [
+    "A retry policy rule that fails at once on auth errors",
+    "A bigger pool",
+    "`output_retries=5`",
+    "A longer `retry_delay` with exponential backoff on the task"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Waiting does not fix a bad key, so fail fast. A longer delay postpones the alert, output retries are for validation, and a pool limits concurrency.",
+   "source": "https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/tasks.html"
+  },
+  {
+   "id": "T2-Q15",
+   "objective": "Retries",
+   "type": "multi",
+   "q": "Which statements about retry policies in Airflow 3.3+ are correct? (Select 2)",
+   "options": [
+    "They replace `execution_timeout`",
+    "The first matching rule wins",
+    "`RETRY` can go beyond `retries`",
+    "They run in the scheduler",
+    "`FAIL` skips the remaining retries"
+   ],
+   "answer": [
+    1,
+    4
+   ],
+   "explanation": "Rules are checked in order and can end a task early. `RETRY` still counts against `retries`, evaluation happens in the worker, and timeouts are separate.",
+   "source": "https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/tasks.html"
+  },
+  {
+   "id": "T2-Q16",
+   "objective": "Retries",
+   "type": "single",
+   "q": "In `LLMRetryPolicy`, when are `fallback_rules` used?",
+   "options": [
+    "After the last retry",
+    "When the model answers with the action `FAIL`",
+    "Before the model is asked",
+    "When the classifying model call itself fails"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "They cover the case where the classifier is unavailable. For known errors that should skip the model, put an `ExceptionRetryPolicy` first.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/retry_policies.html"
+  },
+  {
+   "id": "T2-Q17",
+   "objective": "Timeouts and capacity",
+   "type": "single",
+   "q": "Four Dags call the same model provider, which allows 10 concurrent requests. What enforces that?",
+   "options": [
+    "One pool with 10 slots used by all these tasks",
+    "`execution_timeout` on each task",
+    "`max_active_runs=10` on each Dag",
+    "`max_active_tis_per_dag=10` on each of these four tasks"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "A pool is shared across Dags. The per-task limit counts only that task, `max_active_runs` counts runs, and a timeout does not limit concurrency.",
+   "source": "https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/pools.html"
+  },
+  {
+   "id": "T2-Q18",
+   "objective": "Timeouts and capacity",
+   "type": "single",
+   "q": "A task has `retries=2` and `execution_timeout=timedelta(minutes=10)`. What does the timeout cover?",
+   "options": [
+    "All three attempts together",
+    "The whole Dag run",
+    "The running time of each attempt",
+    "The time in the queue"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "It is measured per attempt and only while running. Attempts are not added up, queueing is not included, and the run has `dagrun_timeout`.",
+   "source": "https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/tasks.html"
+  },
+  {
+   "id": "T2-Q19",
+   "objective": "Timeouts and capacity",
+   "type": "single",
+   "q": "A mapped `@task.llm` expands to 800 items and you want at most 5 at a time in one run. Which parameter does it?",
+   "options": [
+    "`max_map_length=5`",
+    "`retries=5`",
+    "`pool_slots=5`",
+    "`max_active_tis_per_dagrun=5`"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "It limits concurrent instances of the task in a run. `max_map_length` limits the size of the expansion and would fail it, `pool_slots` is how many slots one instance takes, and retries are unrelated.",
+   "source": "https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/dynamic-task-mapping.html"
+  },
+  {
+   "id": "T2-Q20",
+   "objective": "Usage limits",
+   "type": "single",
+   "q": "What is the effective request limit here?\n```python\nusage_limits=UsageLimits(total_tokens_limit=20_000)\n```",
+   "options": [
+    "It is derived from the token limit",
+    "Unlimited",
+    "50, the default of `request_limit`",
+    "1"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "`UsageLimits` has a default `request_limit` of 50 also when only another field is set. It is neither unlimited nor calculated from tokens.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/llm.html"
+  },
+  {
+   "id": "T2-Q21",
+   "objective": "Usage limits",
+   "type": "multi",
+   "q": "Which statements about `usage_limits` are correct? (Select 2)",
+   "options": [
+    "It truncates the answer at the limit",
+    "It only works on agent tasks",
+    "It limits all Dags that share the connection",
+    "`cost_limit` is checked after a response",
+    "Exceeding a limit fails the task"
+   ],
+   "answer": [
+    3,
+    4
+   ],
+   "explanation": "The run raises `UsageLimitExceeded`, and the cost check can only act once a response is there. Truncating is what `max_tokens` does, LLM tasks accept limits too, and each limit belongs to one task.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/llm.html"
+  },
+  {
+   "id": "T2-Q22",
+   "objective": "Usage limits",
+   "type": "single",
+   "q": "On Airflow 3.4 with provider 1.3, a task spent its whole token budget and failed. It has `retries=3`. What happens on the retry?",
+   "options": [
+    "It resumes with half the budget",
+    "It starts with a fresh budget",
+    "It continues with a cheaper model from the same provider",
+    "It fails again, the budget spans all attempts"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Since provider 1.0 on Airflow 3.3+ usage is added up across attempts, so failing fast makes sense. A fresh budget per attempt was the earlier behaviour; the other two do not exist.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/operators/llm.html"
+  },
+  {
+   "id": "T2-Q23",
+   "objective": "Durable execution",
+   "type": "single",
+   "q": "What does durable execution do when an agent task is retried?",
+   "options": [
+    "Keeps the worker process and its memory alive between attempts",
+    "Runs the agent on a second worker in parallel",
+    "Replays finished model and tool calls from a journal",
+    "Repeats all tool calls to refresh the data"
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Completed steps are read back and only the rest runs. There is no parallel copy, tool calls are not repeated by default, and the attempt is a new process.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/durable_execution.html"
+  },
+  {
+   "id": "T2-Q24",
+   "objective": "Durable execution",
+   "type": "single",
+   "q": "Course material says durable execution is opt-in through `durable=True`. What applies to provider 1.3.0 on Airflow 3.3+?",
+   "options": [
+    "It was removed, and retry policies now take over its function",
+    "It needs a storage path in `airflow.cfg`",
+    "It must still be enabled on each task",
+    "It is on by default for an agent task that can retry"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Since 1.3.0 `durable=None` turns it on where retries are possible. Setting it explicitly was needed before, it was not removed, and the path is only for Airflow before 3.3.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/durable_execution.html"
+  },
+  {
+   "id": "T2-Q25",
+   "objective": "Durable execution",
+   "type": "multi",
+   "q": "Which changes make a retried agent run its steps live instead of replaying them? (Select 2)",
+   "options": [
+    "The worker changed",
+    "The model changed",
+    "The prompt changed",
+    "The retry delay changed",
+    "The pool changed"
+   ],
+   "answer": [
+    1,
+    2
+   ],
+   "explanation": "Recorded steps are reused only for the same request. Where and when the attempt runs has no effect on it.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/durable_execution.html"
+  },
+  {
+   "id": "T2-Q26",
+   "objective": "Durable execution",
+   "type": "single",
+   "q": "A colleague adds `durable=True` to `@task.llm`. What is the result?",
+   "options": [
+    "An error: the LLM operator has no such parameter",
+    "The task runs twice for safety",
+    "The prompt and its answer are cached between Dag runs",
+    "The answer is replayed on retry"
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Durability belongs to agents; an LLM task is a single step with nothing to resume. There is no cache between runs and no double run.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/durable_execution.html"
+  },
+  {
+   "id": "T2-Q27",
+   "objective": "Testing",
+   "type": "single",
+   "q": "You want to test wiring and branching of an AI Dag without paying for a model. What do you use?",
+   "options": [
+    "A judge task",
+    "`usage_limits` with a zero cost limit",
+    "`output_retries=0`",
+    "pydantic-ai's `TestModel`"
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "`TestModel` returns schema-valid dummy data without an API call. The other options still call or need a real model, or fail the run.",
+   "source": "https://airflow.apache.org/docs/apache-airflow-providers-common-ai/stable/concepts.html"
+  }
+ ],
+ "flashcards": [
+  {
+   "id": "T2-F01",
+   "objective": "Task boundaries",
+   "front": "Three-part cut of an AI step",
+   "back": "Fetch context → one model call → side effects. Each its own task."
+  },
+  {
+   "id": "T2-F02",
+   "objective": "Task boundaries",
+   "front": "Why are side effects not in the model task?",
+   "back": "A retry would repeat them, and would pay for the model again."
+  },
+  {
+   "id": "T2-F03",
+   "objective": "XCom contracts",
+   "front": "Where must a Pydantic `output_type` class live?",
+   "back": "At module level, so the consumer can import it."
+  },
+  {
+   "id": "T2-F04",
+   "objective": "XCom contracts",
+   "front": "`serialize_output=True`",
+   "back": "Pushes a dict: `result[\"x\"]` instead of `result.x`."
+  },
+  {
+   "id": "T2-F05",
+   "objective": "XCom contracts",
+   "front": "Another Dag pulls a Pydantic XCom",
+   "back": "Needs `[core] allowed_deserialization_classes`, or a dict from the producer."
+  },
+  {
+   "id": "T2-F06",
+   "objective": "Branching",
+   "front": "Trigger rule for a join after a branch",
+   "back": "`none_failed_min_one_success`"
+  },
+  {
+   "id": "T2-F07",
+   "objective": "Branching",
+   "front": "`@task.llm` + `@task.branch` vs `@task.llm_branch`",
+   "back": "First: label is data, rule in code. Second: the model picks the task directly."
+  },
+  {
+   "id": "T2-F08",
+   "objective": "Retries",
+   "front": "Output retry vs Airflow retry",
+   "back": "Output retry: invalid answer, same attempt. Airflow retry: failed attempt, new attempt."
+  },
+  {
+   "id": "T2-F09",
+   "objective": "Retries",
+   "front": "Four actions of a retry policy",
+   "back": "RETRY, FAIL, RESCHEDULE, DEFAULT. RETRY never exceeds `retries`."
+  },
+  {
+   "id": "T2-F10",
+   "objective": "Retries",
+   "front": "Which retry policy first?",
+   "back": "`ExceptionRetryPolicy`: free and deterministic. A model-based one for errors you cannot list."
+  },
+  {
+   "id": "T2-F11",
+   "objective": "Timeouts and capacity",
+   "front": "Rate limit shared by several Dags",
+   "back": "A pool."
+  },
+  {
+   "id": "T2-F12",
+   "objective": "Timeouts and capacity",
+   "front": "`execution_timeout` covers...",
+   "back": "one attempt, only while running."
+  },
+  {
+   "id": "T2-F13",
+   "objective": "Usage limits",
+   "front": "Default `request_limit` in `UsageLimits`",
+   "back": "50, also when you set only another field."
+  },
+  {
+   "id": "T2-F14",
+   "objective": "Usage limits",
+   "front": "`max_tokens` vs `usage_limits`",
+   "back": "`max_tokens` caps one response. `usage_limits` caps the task and fails it."
+  },
+  {
+   "id": "T2-F15",
+   "objective": "Usage limits",
+   "front": "Is `cost_limit` a hard guarantee?",
+   "back": "No. It is checked after a response and needs a known price."
+  },
+  {
+   "id": "T2-F16",
+   "objective": "Durable execution",
+   "front": "Durable execution in one sentence",
+   "back": "A retried agent replays finished model and tool calls instead of repeating them."
+  },
+  {
+   "id": "T2-F17",
+   "objective": "Durable execution",
+   "front": "Durable default: older vs 1.3.0",
+   "back": "Older: off, set `durable=True`. 1.3.0 on Airflow 3.3+: on when the task can retry."
+  }
+ ]
+}
